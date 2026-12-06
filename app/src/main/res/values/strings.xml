@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">কোয়ার্ক কোচিং</string>
+    <string name="app_subtitle">SSC ২০২৭ স্মার্ট পোর্টাল</string>
+    <string name="offline_title">ইন্টারনেট সংযোগ পাওয়া যাচ্ছে না</string>
+    <string name="offline_desc">অনুগ্রহ করে আপনার ওয়াই-ফাই বা মোবাইল ডেটা চালু করে আবার চেষ্টা করুন, অথবা অফলাইন ভার্সনে প্রবেশ করুন।</string>
+    <string name="btn_retry">পুনরায় চেষ্টা করুন</string>
+    <string name="btn_offline_mode">অফলাইন মোডে খুলুন</string>
+</resources>

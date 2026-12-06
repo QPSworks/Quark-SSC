@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="quark_green_dark">#0b2e18</color>
+    <color name="quark_green">#14532d</color>
+    <color name="quark_green_light">#166534</color>
+    <color name="quark_accent">#f59e0b</color>
+    <color name="ic_launcher_background">#14532d</color>
+    <color name="white">#FFFFFF</color>
+</resources>
