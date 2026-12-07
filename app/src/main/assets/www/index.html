@@ -3960,6 +3960,105 @@
     }
     .conf-screen-wrap.show { display: block; }
     .conf-screen-wrap video { width: 100%; max-height: 210px; display: block; object-fit: contain; }
+  
+    /* ===== v76: SIP ডায়ালার প্যাড ও সেটিংস স্টাইল ===== */
+    .dialpad-display-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #f8fafc;
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 6px 10px;
+      margin-bottom: 10px;
+    }
+    html.dark-mode .dialpad-display-wrap {
+      background: #0f172a;
+      border-color: #334155;
+    }
+    .dialpad-input {
+      flex: 1;
+      border: none !important;
+      background: transparent !important;
+      font-size: 1.25rem !important;
+      font-weight: 700 !important;
+      letter-spacing: 1.5px;
+      text-align: center;
+      margin: 0 !important;
+      padding: 4px !important;
+      outline: none;
+    }
+    .dialpad-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .dial-key {
+      height: 48px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: var(--text);
+      font-size: 1.15rem;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.1s, background 0.15s;
+      user-select: none;
+    }
+    .dial-key small {
+      font-size: 0.56rem;
+      font-weight: 600;
+      color: var(--muted);
+      letter-spacing: 0.8px;
+      margin-top: -2px;
+    }
+    .dial-key:active {
+      transform: scale(0.94);
+      background: var(--primary-light);
+    }
+    html.dark-mode .dial-key {
+      background: #1e293b;
+      border-color: #334155;
+      color: #f8fafc;
+    }
+    html.dark-mode .dial-key:active {
+      background: #334155;
+    }
+    .sip-status-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 11px;
+      border-radius: 11px;
+      background: #f0fdf4;
+      border: 1px solid #86efac;
+      margin-bottom: 10px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: #166534;
+    }
+    html.dark-mode .sip-status-banner {
+      background: #0f291e;
+      border-color: #15803d;
+      color: #86efac;
+    }
+    .sip-status-pill {
+      padding: 2px 8px;
+      border-radius: 99px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      background: #64748b;
+      color: #ffffff;
+    }
+    .sip-status-pill.online { background: #16a34a; }
+    .sip-status-pill.error { background: #dc2626; }
+
   </style>
 </head>
 <body class="role-student">
@@ -5940,22 +6039,25 @@
       </button>
     </div>
 
-    <div class="sub-tabs" style="margin-bottom:10px; flex-shrink:0;">
-      <button type="button" id="cc-tab-app" class="sub-tab active" onclick="switchCallCenterTab('app', this)">
-        <i data-lucide="radio" width="13" height="13"></i> কল
+    <div class="sub-tabs" style="margin-bottom:10px; flex-shrink:0; gap:2px;">
+      <button type="button" id="cc-tab-app" class="sub-tab active" style="font-size:0.7rem;padding:7px 3px;" onclick="switchCallCenterTab('app', this)">
+        <i data-lucide="radio" width="12" height="12"></i> কল
       </button>
-      <button type="button" id="cc-tab-meet" class="sub-tab" onclick="switchCallCenterTab('meet', this)">
-        <i data-lucide="users" width="13" height="13"></i> কনফারেন্স
+      <button type="button" id="cc-tab-meet" class="sub-tab" style="font-size:0.7rem;padding:7px 3px;" onclick="switchCallCenterTab('meet', this)">
+        <i data-lucide="users" width="12" height="12"></i> মিটিং
       </button>
-      <button type="button" id="cc-tab-log" class="sub-tab" onclick="switchCallCenterTab('log', this)">
-        <i data-lucide="history" width="13" height="13"></i> কল লগ
+      <button type="button" id="cc-tab-sip" class="sub-tab" style="font-size:0.7rem;padding:7px 3px;" onclick="switchCallCenterTab('sip', this)">
+        <i data-lucide="grid-3x3" width="12" height="12"></i> ডায়ালার
       </button>
-      <button type="button" id="cc-tab-sip" class="sub-tab" onclick="switchCallCenterTab('sip', this)">
-        <i data-lucide="phone-forwarded" width="13" height="13"></i> SIP
+      <button type="button" id="cc-tab-settings" class="sub-tab" style="font-size:0.7rem;padding:7px 3px;" onclick="switchCallCenterTab('settings', this)">
+        <i data-lucide="settings" width="12" height="12"></i> সেটিংস
+      </button>
+      <button type="button" id="cc-tab-log" class="sub-tab" style="font-size:0.7rem;padding:7px 3px;" onclick="switchCallCenterTab('log', this)">
+        <i data-lucide="history" width="12" height="12"></i> লগ
       </button>
     </div>
 
-    <div style="overflow-y:auto; flex:1; padding-right:2px;">
+    <div style="overflow-y:auto; flex:1 1 auto; min-height:220px; max-height:62vh; padding-right:2px;">
       <!-- প্যানেল ১: অ্যাপ-টু-অ্যাপ ভয়েস কলিং -->
       <div id="cc-panel-app">
         <div class="row" style="align-items:center; margin-bottom:8px;">
@@ -6036,45 +6138,109 @@
         <div id="rtc-call-log-list"></div>
       </div>
 
-      <!-- প্যানেল ৪: SIP সফটফোন ডায়ালার -->
+      <!-- প্যানেল ৪: SIP ডায়ালার প্যাড -->
       <div id="cc-panel-sip" style="display:none;">
-        <div class="tm-sec-label">দ্রুত কল করুন (MicroSIP / Zoiper / Linphone)</div>
-        <div class="row" style="align-items:center; margin-bottom:12px;">
-          <input type="tel" id="sip-quick-num" placeholder="নম্বর লিখুন (যেমন: 017XXXXXXXX)" style="margin-bottom:0;" onkeydown="if(event.key==='Enter') triggerQuickSipCall()">
-          <button type="button" class="btn btn-sm btn-sip-call" style="height:40px; padding:0 14px; flex:0 0 auto;" onclick="triggerQuickSipCall()">
-            <i data-lucide="phone-outgoing" width="15" height="15"></i> কল করুন
+        <div class="sip-status-banner">
+          <span>SIP স্ট্যাটাস:</span>
+          <span id="dial-sip-status-pill" class="sip-status-pill">যাচাই হচ্ছে</span>
+        </div>
+
+        <div class="dialpad-display-wrap">
+          <input type="tel" id="sip-quick-num" class="dialpad-input" placeholder="নম্বর তুলুন..." onkeydown="if(event.key==='Enter') triggerQuickSipCall()">
+          <button type="button" class="btn btn-icon btn-outline" style="width:34px;height:34px;border:none;" onclick="sipDialBackspace()" title="মুছুন">
+            <i data-lucide="delete" width="18" height="18"></i>
           </button>
         </div>
 
-        <div style="border-top:1px dashed var(--border); padding-top:12px;">
-          <div class="tm-sec-label">সফটফোন প্রোটোকল সেটিংস (এই ডিভাইসের জন্য)</div>
-          <div class="row">
-            <div>
-              <label>ডায়াল প্রোটোকল</label>
-              <select id="sip-cfg-proto" onchange="updateSipPreview()">
-                <option value="sip">sip: (MicroSIP / Zoiper)</option>
-                <option value="tel">tel: (ডিফল্ট ডায়ালার)</option>
-                <option value="callto">callto: (বিকল্প সফটফোন)</option>
-              </select>
-            </div>
-            <div>
-              <label>নম্বর ফরম্যাট</label>
-              <select id="sip-cfg-prefix" onchange="updateSipPreview()">
-                <option value="local">স্থানীয় (017...)</option>
-                <option value="88">88 সহ (88017...)</option>
-                <option value="+88">+88 সহ (+88017...)</option>
-              </select>
-            </div>
+        <div class="dialpad-grid">
+          <button type="button" class="dial-key" onclick="sipDialAppend('1')">1<small>&nbsp;</small></button>
+          <button type="button" class="dial-key" onclick="sipDialAppend('2')">2<small>ABC</small></button>
+          <button type="button" class="dial-key" onclick="sipDialAppend('3')">3<small>DEF</small></button>
+          <button type="button" class="dial-key" onclick="sipDialAppend('4')">4<small>GHI</small></button>
+          <button type="button" class="dial-key" onclick="sipDialAppend('5')">5<small>JKL</small></button>
+          <button type="button" class="dial-key" onclick="sipDialAppend('6')">6<small>MNO</small></button>
+          <button type="button" class="dial-key" onclick="sipDialAppend('7')">7<small>PQRS</small></button>
+          <button type="button" class="dial-key" onclick="sipDialAppend('8')">8<small>TUV</small></button>
+          <button type="button" class="dial-key" onclick="sipDialAppend('9')">9<small>WXYZ</small></button>
+          <button type="button" class="dial-key" onclick="sipDialAppend('*')">*</button>
+          <button type="button" class="dial-key" onclick="sipDialAppend('0')">0<small>+</small></button>
+          <button type="button" class="dial-key" onclick="sipDialAppend('#')">#</button>
+        </div>
+
+        <div class="row">
+          <button type="button" class="btn btn-success" style="height:44px;border-radius:14px;flex:2;" onclick="triggerQuickSipCall()">
+            <i data-lucide="phone-outgoing" width="17" height="17"></i> SIP কল করুন
+          </button>
+          <button type="button" class="btn btn-outline" style="height:44px;border-radius:14px;flex:1;" onclick="switchCallCenterTab('settings', document.getElementById('cc-tab-settings'))">
+            <i data-lucide="settings" width="15" height="15"></i> সেটিংস
+          </button>
+        </div>
+      </div>
+
+      <!-- প্যানেল ৫: ইউনিভার্সাল SIP প্রোভাইডার সেটিংস (UDP / TCP / TLS) -->
+      <div id="cc-panel-settings" style="display:none;">
+        <div class="sip-status-banner">
+          <span>বিল্ট-ইন SIP অ্যাকাউন্ট:</span>
+          <span id="native-sip-status-pill" class="sip-status-pill">সংযুক্ত নয়</span>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>SIP ইউজারনেম / এক্সটেনশন *</label>
+            <input type="text" id="nsip-user" placeholder="যেমন: 1001 বা 88096...">
           </div>
-          <label>SIP ডোমেইন / সার্ভার (ঐচ্ছিক — শুধু sip: এর জন্য)</label>
-          <input type="text" id="sip-cfg-domain" placeholder="যেমন: sip.provider.com (খালি রাখলে শুধু নম্বর ডায়াল হবে)" oninput="updateSipPreview()">
-          <div id="sip-uri-preview" class="sip-uri-preview">লিংক প্রিভিউ: sip:017XXXXXXXX</div>
-          <div class="row">
-            <button type="button" class="btn btn-sip-call" onclick="saveSipConfig()">
-              <i data-lucide="save" width="15" height="15"></i> সেটিংস সেভ করুন
-            </button>
-            <button type="button" class="btn btn-outline" onclick="closeSipModal()">বন্ধ</button>
+          <div>
+            <label>SIP পাসওয়ার্ড *</label>
+            <input type="password" id="nsip-pass" placeholder="পাসওয়ার্ড দিন">
           </div>
+        </div>
+
+        <div class="row">
+          <div style="flex:1.6;">
+            <label>SIP সার্ভার / ডোমেইন *</label>
+            <input type="text" id="nsip-domain" placeholder="যেমন: sip.provider.com">
+          </div>
+          <div style="flex:0.8;">
+            <label>পোর্ট (ঐচ্ছিক)</label>
+            <input type="number" id="nsip-port" placeholder="5060">
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>প্রোটোকল (Transport) *</label>
+            <select id="nsip-transport">
+              <option value="UDP">UDP (স্ট্যান্ডার্ড - 5060)</option>
+              <option value="TCP">TCP (নির্ভরযোগ্য - 5060)</option>
+              <option value="TLS">TLS (সিকিউর - 5061)</option>
+            </select>
+          </div>
+          <div>
+            <label>নম্বর ফরম্যাট</label>
+            <select id="sip-cfg-prefix" onchange="updateSipPreview()">
+              <option value="local">স্থানীয় (017...)</option>
+              <option value="88">88 সহ (88017...)</option>
+              <option value="+88">+88 সহ (+88017...)</option>
+            </select>
+          </div>
+        </div>
+
+        <label>Outbound Proxy (ঐচ্ছিক)</label>
+        <input type="text" id="nsip-proxy" placeholder="যেমন: proxy.provider.com (না থাকলে খালি রাখুন)">
+
+        <div class="row" style="margin-bottom:8px;">
+          <button type="button" class="btn btn-success" onclick="saveNativeSipFromUI()">
+            <i data-lucide="plug-zap" width="15" height="15"></i> কানেক্ট ও সেভ করুন
+          </button>
+          <button type="button" class="btn btn-danger" style="flex:0.55;" onclick="clearNativeSipFromUI()">
+            <i data-lucide="trash-2" width="14" height="14"></i> মুছুন
+          </button>
+        </div>
+
+        <div style="display:none;">
+          <select id="sip-cfg-proto"><option value="sip">sip</option></select>
+          <input type="text" id="sip-cfg-domain" value="">
+          <div id="sip-uri-preview"></div>
         </div>
       </div>
     </div>
@@ -16454,6 +16620,215 @@
     if (!confRoomId) {
       joinConferenceRoom(roomId, roomTitle);
     }
+  }
+
+  // ===== v76: SIP ডায়ালার প্যাড ও ইউনিভার্সাল SIP সেটিংস (UDP / TCP / TLS) =====
+  const NATIVE_SIP_STORE_KEY = 'qc_native_sip_ui_v1';
+
+  function sipDialAppend(ch) {
+    const inp = document.getElementById('sip-quick-num');
+    if (!inp) return;
+    inp.value = (inp.value || '') + ch;
+  }
+
+  function sipDialBackspace() {
+    const inp = document.getElementById('sip-quick-num');
+    if (!inp) return;
+    inp.value = (inp.value || '').slice(0, -1);
+  }
+
+  window.updateNativeSipBadge = function(ok, msg) {
+    const els = [
+      document.getElementById('native-sip-status-pill'),
+      document.getElementById('dial-sip-status-pill')
+    ];
+    els.forEach(el => {
+      if (!el) return;
+      el.innerText = msg || (ok ? 'রেজিস্টার্ড (অনলাইন)' : 'সংযুক্ত নয়');
+      el.classList.remove('online', 'error');
+      if (ok) el.classList.add('online');
+      else if (msg && (msg.includes('ব্যর্থ') || msg.includes('এরর'))) el.classList.add('error');
+    });
+  };
+
+  function loadNativeSipToUI() {
+    let cfg = {};
+    try { cfg = JSON.parse(localStorage.getItem(NATIVE_SIP_STORE_KEY) || '{}'); } catch (e) {}
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined) el.value = v; };
+    setVal('nsip-user', cfg.user || '');
+    setVal('nsip-pass', cfg.pass || '');
+    setVal('nsip-domain', cfg.domain || '');
+    setVal('nsip-port', cfg.port || '');
+    setVal('nsip-transport', cfg.transport || 'UDP');
+    setVal('nsip-proxy', cfg.proxy || '');
+
+    if (window.AndroidSip && typeof window.AndroidSip.getStatus === 'function') {
+      try {
+        const st = window.AndroidSip.getStatus();
+        const ok = typeof window.AndroidSip.isRegistered === 'function' ? window.AndroidSip.isRegistered() : false;
+        window.updateNativeSipBadge(ok, st);
+      } catch (e) {}
+    } else {
+      window.updateNativeSipBadge(false, cfg.domain ? 'সেভ করা (APK-তে চালু হবে)' : 'অ্যান্ড্রয়েড অ্যাপে চালু হবে');
+    }
+  }
+
+  function saveNativeSipFromUI() {
+    const user = (document.getElementById('nsip-user')?.value || '').trim();
+    const pass = document.getElementById('nsip-pass')?.value || '';
+    const domain = (document.getElementById('nsip-domain')?.value || '').trim();
+    const port = (document.getElementById('nsip-port')?.value || '').trim();
+    const transport = (document.getElementById('nsip-transport')?.value || 'UDP').toUpperCase();
+    const proxy = (document.getElementById('nsip-proxy')?.value || '').trim();
+
+    if (!user || !domain) {
+      showToast('SIP ইউজারনেম এবং ডোমেইন অবশ্যই লিখুন');
+      return;
+    }
+
+    localStorage.setItem(NATIVE_SIP_STORE_KEY, JSON.stringify({ user, pass, domain, port, transport, proxy }));
+    const domHidden = document.getElementById('sip-cfg-domain');
+    if (domHidden) domHidden.value = domain;
+    if (typeof saveSipConfig === 'function') saveSipConfig();
+
+    if (window.AndroidSip && typeof window.AndroidSip.saveAndRegister === 'function') {
+      window.AndroidSip.saveAndRegister(user, pass, domain, port, transport, proxy);
+      window.updateNativeSipBadge(false, 'সংযুক্ত হচ্ছে...');
+      showToast(`SIP (${transport}) কানেক্ট করা হচ্ছে...`);
+    } else {
+      window.updateNativeSipBadge(false, 'সেভ হয়েছে (APK-তে কানেক্ট হবে)');
+      showToast('SIP তথ্য সেভ হয়েছে — অ্যান্ড্রয়েড APK থেকে সরাসরি কল করা যাবে');
+    }
+  }
+
+  function clearNativeSipFromUI() {
+    localStorage.removeItem(NATIVE_SIP_STORE_KEY);
+    ['nsip-user', 'nsip-pass', 'nsip-domain', 'nsip-port', 'nsip-proxy'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    if (window.AndroidSip && typeof window.AndroidSip.clearAccount === 'function') {
+      window.AndroidSip.clearAccount();
+    }
+    window.updateNativeSipBadge(false, 'সংযুক্ত নয়');
+    showToast('SIP অ্যাকাউন্ট মুছে ফেলা হয়েছে');
+  }
+
+  // Override switchCallCenterTab to support 5th 'settings' tab cleanly
+  const _origSwitchCCTab = typeof switchCallCenterTab === 'function' ? switchCallCenterTab : null;
+  switchCallCenterTab = function(tab, btn) {
+    ['app', 'meet', 'sip', 'settings', 'log'].forEach(t => {
+      const p = document.getElementById('cc-panel-' + t);
+      if (p) p.style.display = (t === tab) ? 'block' : 'none';
+      const b = document.getElementById('cc-tab-' + t);
+      if (b) b.classList.toggle('active', t === tab);
+    });
+    if (tab === 'sip' || tab === 'settings') loadNativeSipToUI();
+    if (tab === 'meet' && typeof renderRtcMeetingsUI === 'function') renderRtcMeetingsUI();
+    if (tab === 'log' && typeof renderRtcCallLogsUI === 'function') renderRtcCallLogsUI();
+    if (window.lucide) lucide.createIcons();
+  };
+
+  // Override triggerQuickSipCall to use Native AndroidSip directly when inside APK
+  const _origQuickSipCall = typeof triggerQuickSipCall === 'function' ? triggerQuickSipCall : null;
+  triggerQuickSipCall = function() {
+    const num = (document.getElementById('sip-quick-num')?.value || '').trim();
+    if (!num) {
+      showToast('কল করার জন্য নম্বর তুলুন');
+      return;
+    }
+    if (window.AndroidSip && typeof window.AndroidSip.call === 'function') {
+      window.AndroidSip.call(num);
+      return;
+    }
+    if (_origQuickSipCall) _origQuickSipCall();
+  };
+
+  // ===== v78: পারসিস্টেন্ট লগইন সেশন (৭ দিন / লগআউট না করা পর্যন্ত) + ব্যাকগ্রাউন্ড ও নেটিভ অডিও =====
+  const SESSION_ROLE_KEY = 'qc_persistent_role_v78';
+  const SESSION_EXP_KEY = 'qc_persistent_exp_v78';
+  const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000; // ৭ দিন
+
+  const _origApplyRoleV78 = typeof applyRole === 'function' ? applyRole : null;
+  if (_origApplyRoleV78) {
+    applyRole = function(role) {
+      _origApplyRoleV78(role);
+      if (role === 'admin' || role === 'teacher') {
+        localStorage.setItem(SESSION_ROLE_KEY, role);
+        localStorage.setItem(SESSION_EXP_KEY, String(Date.now() + SESSION_DURATION_MS));
+        if (window.AndroidAudio && typeof window.AndroidAudio.startBackgroundService === 'function') {
+          window.AndroidAudio.startBackgroundService();
+        }
+      } else {
+        localStorage.removeItem(SESSION_ROLE_KEY);
+        localStorage.removeItem(SESSION_EXP_KEY);
+        if (window.AndroidAudio && typeof window.AndroidAudio.stopBackgroundService === 'function') {
+          window.AndroidAudio.stopBackgroundService();
+        }
+      }
+    };
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => {
+      try {
+        const savedRole = localStorage.getItem(SESSION_ROLE_KEY);
+        const exp = Number(localStorage.getItem(SESSION_EXP_KEY) || 0);
+        if ((savedRole === 'admin' || savedRole === 'teacher') && exp > Date.now()) {
+          if (currentRole === 'student') {
+            applyRole(savedRole);
+          }
+        } else if (savedRole) {
+          localStorage.removeItem(SESSION_ROLE_KEY);
+          localStorage.removeItem(SESSION_EXP_KEY);
+        }
+      } catch (e) {}
+    }, 350);
+  });
+
+  const _origStartRingV78 = typeof startRtcRingtone === 'function' ? startRtcRingtone : null;
+  if (_origStartRingV78) {
+    startRtcRingtone = function() {
+      if (window.AndroidAudio && typeof window.AndroidAudio.playDefaultRingtone === 'function') {
+        window.AndroidAudio.playDefaultRingtone();
+        return;
+      }
+      _origStartRingV78();
+    };
+  }
+  const _origStopRingV78 = typeof stopRtcRingtone === 'function' ? stopRtcRingtone : null;
+  if (_origStopRingV78) {
+    stopRtcRingtone = function() {
+      if (window.AndroidAudio && typeof window.AndroidAudio.stopRingtone === 'function') {
+        window.AndroidAudio.stopRingtone();
+      }
+      _origStopRingV78();
+    };
+  }
+
+  let _nativeSpeakerOnV78 = false;
+  const _origSwitchAudioV78 = typeof switchRtcAudioOutput === 'function' ? switchRtcAudioOutput : null;
+  if (_origSwitchAudioV78) {
+    switchRtcAudioOutput = function() {
+      if (window.AndroidAudio && typeof window.AndroidAudio.setSpeakerphone === 'function') {
+        _nativeSpeakerOnV78 = !_nativeSpeakerOnV78;
+        window.AndroidAudio.setSpeakerphone(_nativeSpeakerOnV78);
+        showToast(_nativeSpeakerOnV78 ? 'লাউড স্পিকার চালু হয়েছে' : 'ইয়ারপিস (নরমাল স্পিকার) চালু হয়েছে');
+        return;
+      }
+      _origSwitchAudioV78();
+    };
+  }
+
+  const _origCleanupRtcV78 = typeof cleanupRtcCall === 'function' ? cleanupRtcCall : null;
+  if (_origCleanupRtcV78) {
+    cleanupRtcCall = function(reason) {
+      _nativeSpeakerOnV78 = false;
+      if (window.AndroidAudio && typeof window.AndroidAudio.resetAudioMode === 'function') {
+        window.AndroidAudio.resetAudioMode();
+      }
+      _origCleanupRtcV78(reason);
+    };
   }
 </script>
 </body>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'quark-ssc-2027-v74';
+const CACHE_NAME = 'quark-ssc-2027-v78';
 const ASSETS = [
   './',
   './index.html',

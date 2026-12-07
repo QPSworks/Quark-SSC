@@ -1,4 +1,4 @@
-name: Build Quark Coaching Android APK
+name: Build Quark Coaching Android APK (SIP Dialer)
 
 on:
   push:
@@ -30,10 +30,10 @@ jobs:
       - name: Rename APK
         run: |
           mkdir -p release_apk
-          cp app/build/outputs/apk/debug/app-debug.apk release_apk/Quark-Coaching-SSC-2027-v74.apk
+          cp app/build/outputs/apk/debug/app-debug.apk release_apk/Quark-Coaching-SSC-2027-v78-BG-SIP.apk
 
       - name: Upload Downloadable APK
         uses: actions/upload-artifact@v4
         with:
-          name: Quark-Coaching-SSC-2027-APK
-          path: release_apk/Quark-Coaching-SSC-2027-v74.apk
+          name: Quark-Coaching-SSC-2027-SIP-APK
+          path: release_apk/Quark-Coaching-SSC-2027-v78-BG-SIP.apk
