@@ -254,23 +254,33 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun setCallAudioRoute(speakerOn: Boolean) {
-        runOnUiThread {
-            try {
-                audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val devices = audioManager.availableCommunicationDevices
-                    val targetType = if (speakerOn) AudioDeviceInfo.TYPE_BUILTIN_SPEAKER else AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
-                    val targetDevice = devices.firstOrNull { it.type == targetType }
-                    if (targetDevice != null) {
-                        audioManager.setCommunicationDevice(targetDevice)
-                    } else if (!speakerOn) {
-                        audioManager.clearCommunicationDevice()
-                    }
+    private var desiredSpeakerOn = false
+
+    private fun applyAudioRouteNow(speakerOn: Boolean) {
+        try {
+            audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val devices = audioManager.availableCommunicationDevices
+                val targetType = if (speakerOn) AudioDeviceInfo.TYPE_BUILTIN_SPEAKER else AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+                val targetDevice = devices.firstOrNull { it.type == targetType }
+                if (targetDevice != null) {
+                    audioManager.setCommunicationDevice(targetDevice)
+                } else if (!speakerOn) {
+                    audioManager.clearCommunicationDevice()
                 }
-                @Suppress("DEPRECATION")
-                audioManager.isSpeakerphoneOn = speakerOn
-            } catch (_: Exception) {}
+            }
+            @Suppress("DEPRECATION")
+            audioManager.isSpeakerphoneOn = speakerOn
+        } catch (_: Exception) {}
+    }
+
+    private fun setCallAudioRoute(speakerOn: Boolean) {
+        desiredSpeakerOn = speakerOn
+        runOnUiThread {
+            applyAudioRouteNow(speakerOn)
+            // Re-apply after WebView WebRTC stream attaches so Chromium doesn't force loudspeaker
+            mainHandler.postDelayed({ applyAudioRouteNow(desiredSpeakerOn) }, 450)
+            mainHandler.postDelayed({ applyAudioRouteNow(desiredSpeakerOn) }, 1200)
         }
     }
 
@@ -894,6 +904,7 @@ class MainActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 hideSplashSmoothly()
                 topProgress.visibility = View.GONE
+                injectAppCallFixesJs(view)
             }
 
             override fun onReceivedError(
@@ -988,6 +999,108 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun injectAppCallFixesJs(view: WebView) {
+        val js = """
+            (function() {
+              if (window.__quarkV82AppCallPatchApplied) return;
+              window.__quarkV82AppCallPatchApplied = true;
+              window._v82SpeakerOn = false;
+              window._v82OutgoingOnline = true;
+
+              // 1. Hook startRtcCall: track online/offline status & default to Earpiece
+              if (typeof window.startRtcCall === 'function') {
+                const _origStartCall = window.startRtcCall;
+                window.startRtcCall = function(targetPeerId, targetName, targetSubId, targetIsOnline) {
+                  window._v82OutgoingOnline = !!targetIsOnline;
+                  window._v82SpeakerOn = false;
+                  if (window.AndroidAudio) {
+                    if (window.AndroidAudio.stopRingtone) window.AndroidAudio.stopRingtone();
+                    if (window.AndroidAudio.setSpeakerphone) window.AndroidAudio.setSpeakerphone(false);
+                  }
+                  return _origStartCall.apply(this, arguments);
+                };
+              }
+
+              // 2. Hook startRtcRingtone(isRingback):
+              //    - isRingback=true (Outgoing): play Offline single beep OR Online heartbeat beep (NEVER incoming ringtone!)
+              //    - isRingback=false (Incoming): play default ringtone + Over-the-App Full-Screen Pop-up
+              window.startRtcRingtone = function(isRingback) {
+                if (typeof window.stopRtcRingtone === 'function') {
+                  try { window.stopRtcRingtone(); } catch(e) {}
+                }
+                if (isRingback) {
+                  if (window.AndroidAudio) {
+                    if (window.AndroidAudio.stopRingtone) window.AndroidAudio.stopRingtone();
+                    if (window.AndroidAudio.setSpeakerphone) window.AndroidAudio.setSpeakerphone(false);
+                    if (window.AndroidAudio.playOutgoingTone) {
+                      window.AndroidAudio.playOutgoingTone(!!window._v82OutgoingOnline);
+                    }
+                  }
+                } else {
+                  if (window.AndroidAudio) {
+                    if (window.AndroidAudio.stopOutgoingTone) window.AndroidAudio.stopOutgoingTone();
+                    if (window.AndroidAudio.playDefaultRingtone) window.AndroidAudio.playDefaultRingtone();
+                    if (window.AndroidAudio.showIncomingCallPopup) {
+                      const nm = (document.getElementById('rtc-bar-name') && document.getElementById('rtc-bar-name').innerText) || 'শিক্ষক / অ্যাডমিন';
+                      window.AndroidAudio.showIncomingCallPopup(nm);
+                    }
+                  }
+                }
+              };
+
+              // 3. Hook stopRtcRingtone
+              const _origStopRing = typeof window.stopRtcRingtone === 'function' ? window.stopRtcRingtone : null;
+              window.stopRtcRingtone = function() {
+                if (window.AndroidAudio) {
+                  if (window.AndroidAudio.stopRingtone) window.AndroidAudio.stopRingtone();
+                  if (window.AndroidAudio.stopOutgoingTone) window.AndroidAudio.stopOutgoingTone();
+                  if (window.AndroidAudio.dismissIncomingCallPopup) window.AndroidAudio.dismissIncomingCallPopup();
+                }
+                if (_origStopRing) { try { _origStopRing(); } catch(e) {} }
+              };
+
+              // 4. Hook acceptRtcCall: force Earpiece when answering
+              if (typeof window.acceptRtcCall === 'function') {
+                const _origAccept = window.acceptRtcCall;
+                window.acceptRtcCall = function() {
+                  window._v82SpeakerOn = false;
+                  if (window.AndroidAudio) {
+                    if (window.AndroidAudio.stopRingtone) window.AndroidAudio.stopRingtone();
+                    if (window.AndroidAudio.stopOutgoingTone) window.AndroidAudio.stopOutgoingTone();
+                    if (window.AndroidAudio.dismissIncomingCallPopup) window.AndroidAudio.dismissIncomingCallPopup();
+                    if (window.AndroidAudio.setSpeakerphone) window.AndroidAudio.setSpeakerphone(false);
+                  }
+                  return _origAccept.apply(this, arguments);
+                };
+              }
+
+              // 5. Hook switchRtcAudioOutput: true native Earpiece <-> Loudspeaker toggle
+              window.switchRtcAudioOutput = function() {
+                window._v82SpeakerOn = !window._v82SpeakerOn;
+                if (window.AndroidAudio && window.AndroidAudio.setSpeakerphone) {
+                  window.AndroidAudio.setSpeakerphone(window._v82SpeakerOn);
+                }
+                if (typeof window.showToast === 'function') {
+                  window.showToast(window._v82SpeakerOn ? 'লাউড স্পিকার চালু হয়েছে' : 'ইয়ারপিস (কানের স্পিকার) চালু হয়েছে');
+                }
+              };
+
+              // 6. Hook cleanupRtcCall: stop all tones, dismiss popup, reset audio
+              if (typeof window.cleanupRtcCall === 'function') {
+                const _origCleanup = window.cleanupRtcCall;
+                window.cleanupRtcCall = function() {
+                  window._v82SpeakerOn = false;
+                  if (window.AndroidAudio && window.AndroidAudio.resetAudioMode) {
+                    window.AndroidAudio.resetAudioMode();
+                  }
+                  return _origCleanup.apply(this, arguments);
+                };
+              }
+            })();
+        """.trimIndent()
+        view.evaluateJavascript(js, null)
     }
 
     private fun handleCustomUrl(url: String): Boolean {
