@@ -11,8 +11,8 @@ android {
         applicationId "com.quarkcoaching.ssc2027"
         minSdk 24
         targetSdk 34
-        versionCode 79
-        versionName "1.0.79-SIP-UI"
+        versionCode 81
+        versionName "1.0.81-CALL-FIX"
     }
 
     buildTypes {

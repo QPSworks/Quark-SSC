@@ -16831,5 +16831,72 @@
     };
   }
 </script>
+
+<script>
+// ===== v81 Native Call Audio, Outgoing Beep (Offline vs Online Heartbeat) & Incoming Pop-up Fix =====
+(function() {
+  if (typeof window === 'undefined') return;
+
+  // 1. Ensure outgoing call plays Offline/Online Heartbeat beep instead of incoming ringtone
+  const _origStartRtcCallV81 = typeof startRtcCall === 'function' ? startRtcCall : null;
+  if (_origStartRtcCallV81) {
+    startRtcCall = function(targetId, targetName, targetSubId, isOnline) {
+      window._isOutgoingRtcCallV81 = true;
+      window._outgoingTargetOnlineV81 = !!isOnline;
+      const res = _origStartRtcCallV81.apply(this, arguments);
+      if (window.AndroidAudio) {
+        if (typeof window.AndroidAudio.stopRingtone === 'function') window.AndroidAudio.stopRingtone();
+        if (typeof window.AndroidAudio.setSpeakerphone === 'function') window.AndroidAudio.setSpeakerphone(false);
+        if (typeof window.AndroidAudio.playOutgoingTone === 'function') window.AndroidAudio.playOutgoingTone(!!isOnline);
+      }
+      return res;
+    };
+  }
+
+  // 2. Intercept startRtcRingtone so it ONLY plays on incoming calls, never on outgoing calls
+  const _origStartRingV81 = typeof startRtcRingtone === 'function' ? startRtcRingtone : null;
+  if (_origStartRingV81) {
+    startRtcRingtone = function() {
+      if (window._isOutgoingRtcCallV81) {
+        if (window.AndroidAudio && typeof window.AndroidAudio.playOutgoingTone === 'function') {
+          window.AndroidAudio.playOutgoingTone(!!window._outgoingTargetOnlineV81);
+        }
+        return;
+      }
+      if (window.AndroidAudio && typeof window.AndroidAudio.showIncomingCallPopup === 'function') {
+        const nm = (document.getElementById('rtc-bar-name') && document.getElementById('rtc-bar-name').innerText) || 'শিক্ষক / অ্যাডমিন';
+        window.AndroidAudio.showIncomingCallPopup(nm);
+      }
+      _origStartRingV81();
+    };
+  }
+
+  // 3. Stop outgoing tone & dismiss popup on stopRtcRingtone or cleanupRtcCall
+  const _origStopRingV81 = typeof stopRtcRingtone === 'function' ? stopRtcRingtone : null;
+  if (_origStopRingV81) {
+    stopRtcRingtone = function() {
+      window._isOutgoingRtcCallV81 = false;
+      if (window.AndroidAudio) {
+        if (typeof window.AndroidAudio.stopOutgoingTone === 'function') window.AndroidAudio.stopOutgoingTone();
+        if (typeof window.AndroidAudio.dismissIncomingCallPopup === 'function') window.AndroidAudio.dismissIncomingCallPopup();
+      }
+      _origStopRingV81();
+    };
+  }
+
+  const _origCleanupV81 = typeof cleanupRtcCall === 'function' ? cleanupRtcCall : null;
+  if (_origCleanupV81) {
+    cleanupRtcCall = function() {
+      window._isOutgoingRtcCallV81 = false;
+      if (window.AndroidAudio) {
+        if (typeof window.AndroidAudio.stopOutgoingTone === 'function') window.AndroidAudio.stopOutgoingTone();
+        if (typeof window.AndroidAudio.dismissIncomingCallPopup === 'function') window.AndroidAudio.dismissIncomingCallPopup();
+        if (typeof window.AndroidAudio.resetAudioMode === 'function') window.AndroidAudio.resetAudioMode();
+      }
+      return _origCleanupV81.apply(this, arguments);
+    };
+  }
+})();
+</script>
 </body>
 </html>

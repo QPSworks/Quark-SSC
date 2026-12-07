@@ -14,6 +14,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.media.AudioDeviceInfo
+import android.media.ToneGenerator
+import android.os.Handler
+import android.os.Looper
+import androidx.core.app.NotificationCompat
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
@@ -81,6 +89,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var audioManager: AudioManager
     private var defaultRingtone: Ringtone? = null
     private var isVibrating = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var outgoingToneGen: ToneGenerator? = null
+    private var outgoingToneRunnable: Runnable? = null
+    private var isOutgoingTonePlaying = false
+    private val INCOMING_CALL_CHANNEL_ID = "quark_incoming_call_popup_v1"
+    private val INCOMING_CALL_NOTIF_ID = 20279
 
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
     private var pendingWebPermissionRequest: PermissionRequest? = null
@@ -240,26 +254,184 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setCallAudioRoute(speakerOn: Boolean) {
+        runOnUiThread {
+            try {
+                audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val devices = audioManager.availableCommunicationDevices
+                    val targetType = if (speakerOn) AudioDeviceInfo.TYPE_BUILTIN_SPEAKER else AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+                    val targetDevice = devices.firstOrNull { it.type == targetType }
+                    if (targetDevice != null) {
+                        audioManager.setCommunicationDevice(targetDevice)
+                    } else if (!speakerOn) {
+                        audioManager.clearCommunicationDevice()
+                    }
+                }
+                @Suppress("DEPRECATION")
+                audioManager.isSpeakerphoneOn = speakerOn
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun resetCallAudioRoute() {
+        runOnUiThread {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    audioManager.clearCommunicationDevice()
+                }
+                audioManager.isMicrophoneMute = false
+                @Suppress("DEPRECATION")
+                audioManager.isSpeakerphoneOn = false
+                audioManager.mode = AudioManager.MODE_NORMAL
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun startOutgoingBeepTone(isOnlineHeartbeat: Boolean) {
+        runOnUiThread {
+            stopOutgoingBeepTone()
+            setCallAudioRoute(false) // Default to Earpiece on outgoing call
+            try {
+                outgoingToneGen = ToneGenerator(AudioManager.STREAM_VOICE_CALL, 75)
+                isOutgoingTonePlaying = true
+
+                val r = object : Runnable {
+                    override fun run() {
+                        if (!isOutgoingTonePlaying) return
+                        try {
+                            if (isOnlineHeartbeat) {
+                                // Heartbeat double-beep ("lub-dub") when callee is online / ringing
+                                outgoingToneGen?.startTone(ToneGenerator.TONE_PROP_BEEP, 110)
+                                mainHandler.postDelayed({
+                                    if (isOutgoingTonePlaying) {
+                                        outgoingToneGen?.startTone(ToneGenerator.TONE_PROP_BEEP, 110)
+                                    }
+                                }, 210)
+                                mainHandler.postDelayed(this, 1650)
+                            } else {
+                                // Single slow waiting beep when callee is offline / unreachable
+                                outgoingToneGen?.startTone(ToneGenerator.TONE_SUP_CONGESTION, 280)
+                                mainHandler.postDelayed(this, 2200)
+                            }
+                        } catch (_: Exception) {}
+                    }
+                }
+                outgoingToneRunnable = r
+                mainHandler.post(r)
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun stopOutgoingBeepTone() {
+        runOnUiThread {
+            isOutgoingTonePlaying = false
+            outgoingToneRunnable?.let { mainHandler.removeCallbacks(it) }
+            outgoingToneRunnable = null
+            try {
+                outgoingToneGen?.stopTone()
+                outgoingToneGen?.release()
+            } catch (_: Exception) {}
+            outgoingToneGen = null
+        }
+    }
+
+    private fun showIncomingCallPopup(callerName: String, subtitle: String) {
+        runOnUiThread {
+            try {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val ch = NotificationChannel(
+                        INCOMING_CALL_CHANNEL_ID,
+                        "ইনকামিং কল পপ-আপ",
+                        NotificationManager.IMPORTANCE_HIGH
+                    ).apply {
+                        description = "যেকোনো অ্যাপের উপরে ইনকামিং কল পপ-আপ দেখানোর জন্য"
+                        lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+                    }
+                    nm.createNotificationChannel(ch)
+                }
+
+                val fullScreenIntent = Intent(this, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra("incoming_call_popup", true)
+                }
+                val fullScreenPendingIntent = PendingIntent.getActivity(
+                    this, 101, fullScreenIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+
+                val notif = NotificationCompat.Builder(this, INCOMING_CALL_CHANNEL_ID)
+                    .setSmallIcon(R.mipmap.ic_launcher)
+                    .setContentTitle("ইনকামিং কল: $callerName")
+                    .setContentText(subtitle)
+                    .setPriority(NotificationCompat.PRIORITY_MAX)
+                    .setCategory(NotificationCompat.CATEGORY_CALL)
+                    .setOngoing(true)
+                    .setAutoCancel(true)
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    .setFullScreenIntent(fullScreenPendingIntent, true)
+                    .setContentIntent(fullScreenPendingIntent)
+                    .build()
+
+                nm.notify(INCOMING_CALL_NOTIF_ID, notif)
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun dismissIncomingCallPopup() {
+        runOnUiThread {
+            try {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                nm.cancel(INCOMING_CALL_NOTIF_ID)
+            } catch (_: Exception) {}
+        }
+    }
+
     private fun setupNativeSip() {
         sipManager = SipManager(
             context = this,
             onRegChanged = { _, isOk, message ->
                 runOnUiThread {
-                    val safeMsg = message.replace("'", "\'")
+                    fabSipStatusDot.setBackgroundResource(
+                        if (isOk) R.drawable.bg_status_dot_online else R.drawable.bg_status_dot_offline
+                    )
+                    liveDialerStatusTv?.let { tv ->
+                        tv.text = "● $message"
+                        tv.setBackgroundResource(if (isOk) R.drawable.bg_pill_status_ok else R.drawable.bg_pill_status_err)
+                        tv.setTextColor(if (isOk) 0xFF166534.toInt() else 0xFF991B1B.toInt())
+                    }
+                    val safeMsg = message.replace("'", "\\'")
                     webView.evaluateJavascript(
                         "if(window.updateNativeSipBadge){window.updateNativeSipBadge($isOk, '$safeMsg');}",
                         null
                     )
                 }
             },
-            onCallChanged = { status, remote, isIncoming, isActive ->
+            onCallChanged = { status, remote, isIncoming, isOutgoing, isConnected ->
                 runOnUiThread {
                     if (isIncoming) {
+                        stopOutgoingBeepTone()
                         startPhoneDefaultRingtone()
+                        showIncomingCallPopup(remote, "কোয়ার্ক কোচিং — ইনকামিং SIP কল")
+                    } else if (isOutgoing) {
+                        stopPhoneDefaultRingtone()
+                        dismissIncomingCallPopup()
+                        setCallAudioRoute(false)
+                        startOutgoingBeepTone(status.contains("রিং"))
+                    } else if (isConnected) {
+                        stopPhoneDefaultRingtone()
+                        stopOutgoingBeepTone()
+                        dismissIncomingCallPopup()
+                        setCallAudioRoute(false)
                     } else {
                         stopPhoneDefaultRingtone()
+                        stopOutgoingBeepTone()
+                        dismissIncomingCallPopup()
+                        resetCallAudioRoute()
                     }
-                    if (isIncoming || isActive) {
+
+                    if (isIncoming || isOutgoing || isConnected) {
                         nativeSipCallBar.visibility = View.VISIBLE
                         sipCallRemote.text = remote
                         sipCallStatus.text = status
@@ -288,6 +460,7 @@ class MainActivity : AppCompatActivity() {
         }
         btnSipSpeaker.setOnClickListener {
             val spk = sipManager.toggleSpeaker()
+            setCallAudioRoute(spk)
             btnSipSpeaker.text = if (spk) "ইয়ারপিস" else "স্পিকার"
         }
     }
@@ -899,6 +1072,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         stopPhoneDefaultRingtone()
+        stopOutgoingBeepTone()
+        dismissIncomingCallPopup()
         sipManager.destroy()
         super.onDestroy()
     }
@@ -925,14 +1100,28 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun playOutgoingTone(isOnlineHeartbeat: Boolean) {
+            startOutgoingBeepTone(isOnlineHeartbeat)
+        }
+
+        @JavascriptInterface
+        fun stopOutgoingTone() {
+            stopOutgoingBeepTone()
+        }
+
+        @JavascriptInterface
+        fun showIncomingCallPopup(callerName: String) {
+            showIncomingCallPopup(callerName, "কোয়ার্ক কোচিং — অ্যাপ-টু-অ্যাপ ভয়েস কল")
+        }
+
+        @JavascriptInterface
+        fun dismissIncomingCallPopup() {
+            dismissIncomingCallPopup()
+        }
+
+        @JavascriptInterface
         fun setSpeakerphone(enabled: Boolean) {
-            runOnUiThread {
-                try {
-                    audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-                    @Suppress("DEPRECATION")
-                    audioManager.isSpeakerphoneOn = enabled
-                } catch (_: Exception) {}
-            }
+            setCallAudioRoute(enabled)
         }
 
         @JavascriptInterface
@@ -946,14 +1135,10 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun resetAudioMode() {
-            runOnUiThread {
-                try {
-                    audioManager.isMicrophoneMute = false
-                    @Suppress("DEPRECATION")
-                    audioManager.isSpeakerphoneOn = false
-                    audioManager.mode = AudioManager.MODE_NORMAL
-                } catch (_: Exception) {}
-            }
+            stopOutgoingBeepTone()
+            stopPhoneDefaultRingtone()
+            dismissIncomingCallPopup()
+            resetCallAudioRoute()
         }
     }
 

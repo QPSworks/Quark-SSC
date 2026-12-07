@@ -8,12 +8,11 @@ import org.linphone.core.Core
 import org.linphone.core.CoreListenerStub
 import org.linphone.core.Factory
 import org.linphone.core.RegistrationState
-import org.linphone.core.TransportType
 
 class SipManager(
     private val context: Context,
     private val onRegChanged: (state: String, isOk: Boolean, message: String) -> Unit,
-    private val onCallChanged: (state: String, remoteLabel: String, isIncoming: Boolean, isActive: Boolean) -> Unit
+    private val onCallChanged: (state: String, remoteLabel: String, isIncoming: Boolean, isOutgoing: Boolean, isConnected: Boolean) -> Unit
 ) {
     companion object {
         private const val PREF_NAME = "quark_native_sip_v1"
@@ -79,17 +78,21 @@ class SipManager(
 
             when (state) {
                 Call.State.IncomingReceived -> {
-                    onCallChanged("ইনকামিং SIP কল...", remote, true, false)
+                    onCallChanged("ইনকামিং SIP কল...", remote, true, false, false)
                 }
-                Call.State.OutgoingInit, Call.State.OutgoingProgress, Call.State.OutgoingRinging -> {
-                    onCallChanged("রিং হচ্ছে...", remote, false, true)
+                Call.State.OutgoingInit, Call.State.OutgoingProgress -> {
+                    onCallChanged("কানেক্ট হচ্ছে...", remote, false, true, false)
+                }
+                Call.State.OutgoingRinging -> {
+                    onCallChanged("রিং হচ্ছে...", remote, false, true, false)
                 }
                 Call.State.Connected, Call.State.StreamsRunning -> {
-                    onCallChanged("সংযুক্ত", remote, false, true)
+                    applyLinphoneSpeaker(speakerEnabled)
+                    onCallChanged("সংযুক্ত", remote, false, false, true)
                 }
                 Call.State.End, Call.State.Released, Call.State.Error -> {
                     speakerEnabled = false
-                    onCallChanged("কল শেষ", remote, false, false)
+                    onCallChanged("কল শেষ", remote, false, false, false)
                 }
                 else -> {}
             }
@@ -103,7 +106,6 @@ class SipManager(
             factory.setDebugMode(false, "QuarkSIP")
             val c = factory.createCore(null, null, context)
 
-            // Critical NAT & mobile network fixes for BD ISPs / mobile data
             c.isIpv6Enabled = false
             c.isAutoIterateEnabled = true
             c.isNetworkReachable = true
@@ -112,7 +114,6 @@ class SipManager(
             c.config.setBool("sip", "rport", true)
             c.config.setInt("sip", "keepalive_period", 25000)
 
-            // Bind UDP, TCP, and TLS on random local ports before start
             val transports = c.transports
             transports.udpPort = -1
             transports.tcpPort = -1
@@ -186,16 +187,20 @@ class SipManager(
             ?.trimEnd('/')
             .orEmpty()
         val rawPort = prefs.getString(K_PORT, "")?.trim().orEmpty()
-        val transportStr = prefs.getString(K_TRANSPORT, "UDP")?.uppercase() ?: "UDP"
-        val proxy = prefs.getString(K_PROXY, "")?.trim().orEmpty()
+        val transport = (prefs.getString(K_TRANSPORT, "UDP") ?: "UDP").lowercase().ifBlank { "udp" }
+        val rawProxy = prefs.getString(K_PROXY, "")?.trim()
+            ?.replace("http://", "", ignoreCase = true)
+            ?.replace("https://", "", ignoreCase = true)
+            ?.trimEnd('/')
+            .orEmpty()
 
         if (username.isEmpty() || rawDomain.isEmpty()) return
 
         val pureDomain = if (rawDomain.contains(":")) rawDomain.substringBefore(":") else rawDomain
-        val effectivePort = when {
+        val port = when {
             rawPort.isNotEmpty() -> rawPort
             rawDomain.contains(":") -> rawDomain.substringAfter(":")
-            else -> ""
+            else -> if (transport == "tls") "5061" else "5060"
         }
 
         try {
@@ -204,38 +209,37 @@ class SipManager(
             c.clearAccounts()
 
             val factory = Factory.instance()
-            val transportType = when (transportStr) {
-                "TCP" -> TransportType.Tcp
-                "TLS" -> TransportType.Tls
-                else -> TransportType.Udp
-            }
 
-            // Null realm & domain allows matching any SIP server realm cleanly
-            val authInfo = factory.createAuthInfo(username, null, password, null, null, null, null)
+            // Exact proven CallerX registration pattern for Alaap Cloud & multi-tenant IPPBX:
+            // Identity = sip:user@domain, ServerAddress = proxy (when provided) with ;transport=...
+            val authInfo = factory.createAuthInfo(username, null, password, null, null, pureDomain)
             val accountParams = c.createAccountParams()
+            val identity = factory.createAddress("sip:$username@$pureDomain") ?: return
 
-            val identity = factory.createAddress("sip:$username@$pureDomain")
-            accountParams.identityAddress = identity
-
-            val serverHost = if (effectivePort.isNotEmpty()) "$pureDomain:$effectivePort" else pureDomain
-            val serverAddress = factory.createAddress("sip:$serverHost")
-            serverAddress?.transport = transportType
-            accountParams.serverAddress = serverAddress
-            accountParams.expires = 300
-
-            if (proxy.isNotEmpty()) {
-                val proxyClean = proxy.replace("sip:", "", ignoreCase = true).trim()
-                val proxyAddr = factory.createAddress("sip:$proxyClean")
-                proxyAddr?.transport = transportType
-                if (proxyAddr != null) {
-                    accountParams.setRoutesAddresses(arrayOf(proxyAddr))
-                    accountParams.isOutboundProxyEnabled = true
+            val serverStr = when {
+                rawProxy.isNotBlank() -> {
+                    val px = rawProxy.trim()
+                    val base = if (px.startsWith("sip:", ignoreCase = true)) px else "sip:$px"
+                    if (base.contains(";transport=", ignoreCase = true)) base else "$base;transport=$transport"
                 }
-            } else {
-                accountParams.isOutboundProxyEnabled = false
+                else -> "sip:$pureDomain:$port;transport=$transport"
             }
+            val serverAddress = factory.createAddress(serverStr) ?: return
 
+            accountParams.identityAddress = identity
+            accountParams.serverAddress = serverAddress
             accountParams.isRegisterEnabled = true
+            accountParams.expires = 120
+
+            try {
+                val nat = (c.natPolicy ?: c.createNatPolicy()).apply {
+                    isStunEnabled = true
+                    isIceEnabled = true
+                    stunServer = "stun.l.google.com:19302"
+                }
+                accountParams.natPolicy = nat
+            } catch (_: Exception) {}
+
             c.addAuthInfo(authInfo)
             val account = c.createAccount(accountParams)
             c.addAccount(account)
@@ -256,6 +260,7 @@ class SipManager(
             .trim()
         if (cleaned.isEmpty()) return false
 
+        speakerEnabled = false
         val rawDomain = prefs.getString(K_DOMAIN, "")?.trim().orEmpty()
         val pureDomain = if (rawDomain.contains(":")) rawDomain.substringBefore(":") else rawDomain
         val uri = if (cleaned.contains("@")) "sip:$cleaned" else "sip:$cleaned@$pureDomain"
@@ -268,6 +273,7 @@ class SipManager(
     }
 
     fun acceptIncomingCall() {
+        speakerEnabled = false
         val call = core?.currentCall ?: core?.calls?.firstOrNull() ?: return
         val params = core?.createCallParams(call)
         if (params != null) {
@@ -293,15 +299,20 @@ class SipManager(
         return !c.isMicEnabled
     }
 
-    fun toggleSpeaker(): Boolean {
-        val c = core ?: return false
-        val call = c.currentCall ?: return false
-        speakerEnabled = !speakerEnabled
-        val targetType = if (speakerEnabled) AudioDevice.Type.Speaker else AudioDevice.Type.Earpiece
+    fun applyLinphoneSpeaker(enabled: Boolean) {
+        speakerEnabled = enabled
+        val c = core ?: return
+        val call = c.currentCall ?: return
+        val targetType = if (enabled) AudioDevice.Type.Speaker else AudioDevice.Type.Earpiece
         val device = c.audioDevices.firstOrNull { it.type == targetType }
         if (device != null) {
             call.outputAudioDevice = device
         }
+    }
+
+    fun toggleSpeaker(): Boolean {
+        speakerEnabled = !speakerEnabled
+        applyLinphoneSpeaker(speakerEnabled)
         return speakerEnabled
     }
 
