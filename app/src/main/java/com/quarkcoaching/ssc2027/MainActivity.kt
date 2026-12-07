@@ -2,7 +2,12 @@ package com.quarkcoaching.ssc2027
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.AlertDialog
+import android.app.Dialog
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.view.Window
+import android.widget.ImageButton
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -69,6 +74,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSipMute: Button
     private lateinit var btnSipSpeaker: Button
     private lateinit var btnSipHangup: Button
+    private lateinit var fabSipStatusDot: View
+    private var liveDialerStatusTv: TextView? = null
 
     private lateinit var sipManager: SipManager
     private lateinit var audioManager: AudioManager
@@ -136,8 +143,9 @@ class MainActivity : AppCompatActivity() {
         btnSipSpeaker = findViewById(R.id.btnSipSpeaker)
         btnSipHangup = findViewById(R.id.btnSipHangup)
 
+        fabSipStatusDot = findViewById(R.id.fabSipStatusDot)
         setupNativeSip()
-        findViewById<Button>(R.id.btnFloatingSip).setOnClickListener { openNativeSipHubDialog() }
+        findViewById<ImageButton>(R.id.btnFloatingSip).setOnClickListener { openNativeSipHubDialog() }
 
         findViewById<Button>(R.id.btnRetry).setOnClickListener {
             offlineOverlay.visibility = View.GONE
@@ -287,158 +295,397 @@ class MainActivity : AppCompatActivity() {
     private fun openNativeSipHubDialog() {
         runOnUiThread {
             val d = resources.displayMetrics.density
-            val pad = (14 * d).toInt()
+            fun dp(v: Int) = (v * d).toInt()
+
+            val dialog = Dialog(this)
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+            dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
             val root = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(pad, pad / 2, pad, pad / 2)
+                setBackgroundResource(R.drawable.bg_dialog_sheet)
+                setPadding(dp(20), dp(18), dp(20), dp(20))
             }
 
-            val statusTv = TextView(this).apply {
-                text = "SIP স্ট্যাটাস: ${sipManager.currentRegStatus}"
-                textSize = 13f
-                setPadding(0, 0, 0, (10 * d).toInt())
-                setTextColor(if (sipManager.isRegistered) 0xFF15803D.toInt() else 0xFFB91C1C.toInt())
-            }
-            root.addView(statusTv)
-
-            val displayRow = LinearLayout(this).apply {
+            // Top Header: Title + Live Status Pill + Close
+            val topRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            val etNum = EditText(this).apply {
-                hint = "নম্বর তুলুন (যেমন: 017...)"
+            val titleCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val titleTv = TextView(this).apply {
+                text = "SIP ডায়ালার"
                 textSize = 18f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(0xFF0F172A.toInt())
+            }
+            val statusTv = TextView(this).apply {
+                text = "● ${sipManager.currentRegStatus}"
+                textSize = 11.5f
+                setTypeface(null, Typeface.BOLD)
+                setPadding(dp(10), dp(3), dp(10), dp(3))
+                setBackgroundResource(if (sipManager.isRegistered) R.drawable.bg_pill_status_ok else R.drawable.bg_pill_status_err)
+                setTextColor(if (sipManager.isRegistered) 0xFF166534.toInt() else 0xFF991B1B.toInt())
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(4)
+                }
+            }
+            liveDialerStatusTv = statusTv
+            titleCol.addView(titleTv)
+            titleCol.addView(statusTv)
+
+            val btnClose = TextView(this).apply {
+                text = "✕"
+                textSize = 16f
                 gravity = Gravity.CENTER
+                setTextColor(0xFF64748B.toInt())
+                setBackgroundResource(R.drawable.bg_dial_key)
+                layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+                setOnClickListener { dialog.dismiss() }
+            }
+            topRow.addView(titleCol)
+            topRow.addView(btnClose)
+            root.addView(topRow)
+
+            // Number Display Box
+            val displayRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.bg_input_modern)
+                setPadding(dp(14), dp(6), dp(8), dp(6))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(14)
+                    bottomMargin = dp(14)
+                }
+            }
+            val etNum = EditText(this).apply {
+                hint = "নম্বর তুলুন"
+                setHintTextColor(0xFF94A3B8.toInt())
+                setTextColor(0xFF0F172A.toInt())
+                textSize = 24f
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                background = null
+                isSingleLine = true
                 inputType = InputType.TYPE_CLASS_PHONE
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
-            val btnBack = Button(this).apply {
+            val btnBack = TextView(this).apply {
                 text = "⌫"
-                textSize = 16f
+                textSize = 20f
+                gravity = Gravity.CENTER
+                setTextColor(0xFF475569.toInt())
+                layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
                 setOnClickListener {
                     val cur = etNum.text.toString()
                     if (cur.isNotEmpty()) etNum.setText(cur.substring(0, cur.length - 1))
+                }
+                setOnLongClickListener {
+                    etNum.setText("")
+                    true
                 }
             }
             displayRow.addView(etNum)
             displayRow.addView(btnBack)
             root.addView(displayRow)
 
+            // Modern 3x4 Circular Keypad
             val grid = GridLayout(this).apply {
                 columnCount = 3
                 rowCount = 4
-                setPadding(0, (8 * d).toInt(), 0, (8 * d).toInt())
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             }
-            val keys = arrayOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#")
-            for (k in keys) {
-                val btn = Button(this).apply {
-                    text = k
-                    textSize = 18f
-                    setOnClickListener { etNum.append(k) }
+            val keys = arrayOf(
+                "1" to "", "2" to "ABC", "3" to "DEF",
+                "4" to "GHI", "5" to "JKL", "6" to "MNO",
+                "7" to "PQRS", "8" to "TUV", "9" to "WXYZ",
+                "*" to "", "0" to "+", "#" to ""
+            )
+            for ((digit, sub) in keys) {
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    layoutParams = GridLayout.LayoutParams().apply {
+                        width = 0
+                        height = dp(64)
+                        columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                        setMargins(dp(4), dp(4), dp(4), dp(4))
+                    }
                 }
-                val lp = GridLayout.LayoutParams().apply {
-                    width = 0
-                    height = (48 * d).toInt()
-                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
-                    setMargins((3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt())
+                val keyBtn = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setBackgroundResource(R.drawable.bg_dial_key)
+                    layoutParams = LinearLayout.LayoutParams(dp(60), dp(60))
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { etNum.append(digit) }
                 }
-                grid.addView(btn, lp)
+                val tvDigit = TextView(this).apply {
+                    text = digit
+                    textSize = 22f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(0xFF0F172A.toInt())
+                    gravity = Gravity.CENTER
+                }
+                keyBtn.addView(tvDigit)
+                if (sub.isNotEmpty()) {
+                    val tvSub = TextView(this).apply {
+                        text = sub
+                        textSize = 9f
+                        setTextColor(0xFF64748B.toInt())
+                        gravity = Gravity.CENTER
+                    }
+                    keyBtn.addView(tvSub)
+                }
+                cell.addView(keyBtn)
+                grid.addView(cell)
             }
             root.addView(grid)
 
-            AlertDialog.Builder(this)
-                .setTitle("SIP ডায়ালার ও সেটিংস")
-                .setView(ScrollView(this).apply { addView(root) })
-                .setPositiveButton("📞 SIP কল করুন") { _, _ ->
+            // Bottom Action Bar: Settings | Big Green Call Button | Reconnect
+            val bottomRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(16)
+                }
+            }
+
+            val btnSettings = TextView(this).apply {
+                text = "⚙ সেটিংস"
+                textSize = 12.5f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(0xFF334155.toInt())
+                gravity = Gravity.CENTER
+                setBackgroundResource(R.drawable.bg_btn_subtle_pill)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                setOnClickListener {
+                    dialog.dismiss()
+                    openNativeSipSettingsDialog()
+                }
+            }
+
+            val btnCall = ImageButton(this).apply {
+                setBackgroundResource(R.drawable.bg_fab_sip)
+                setImageResource(R.drawable.ic_phone_white)
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                elevation = dp(6).toFloat()
+                layoutParams = LinearLayout.LayoutParams(dp(62), dp(62)).apply {
+                    marginStart = dp(20)
+                    marginEnd = dp(20)
+                }
+                setOnClickListener {
                     val target = etNum.text.toString().trim()
                     if (target.isEmpty()) {
-                        Toast.makeText(this, "কল করার জন্য নম্বর তুলুন", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@MainActivity, "কল করার জন্য নম্বর তুলুন", Toast.LENGTH_SHORT).show()
                     } else if (!sipManager.hasSavedAccount()) {
-                        Toast.makeText(this, "প্রথমে SIP সেটিংস যুক্ত করুন", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@MainActivity, "প্রথমে SIP সেটিংস যুক্ত করুন", Toast.LENGTH_LONG).show()
+                        dialog.dismiss()
                         openNativeSipSettingsDialog()
                     } else {
                         val ok = sipManager.makeCall(target)
-                        if (!ok) Toast.makeText(this, "কল শুরু করা যায়নি", Toast.LENGTH_SHORT).show()
+                        if (ok) dialog.dismiss()
+                        else Toast.makeText(this@MainActivity, "কল শুরু করা যায়নি", Toast.LENGTH_SHORT).show()
                     }
                 }
-                .setNeutralButton("⚙ SIP সেটিংস (UDP/TCP/TLS)") { _, _ ->
-                    openNativeSipSettingsDialog()
+            }
+
+            val btnReconnect = TextView(this).apply {
+                text = "↻ রিফ্রেশ"
+                textSize = 12.5f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(0xFF047857.toInt())
+                gravity = Gravity.CENTER
+                setBackgroundResource(R.drawable.bg_pill_status_ok)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                setOnClickListener {
+                    if (sipManager.hasSavedAccount()) {
+                        sipManager.registerSavedAccount()
+                        Toast.makeText(this@MainActivity, "পুনরায় কানেক্ট করা হচ্ছে...", Toast.LENGTH_SHORT).show()
+                    } else {
+                        dialog.dismiss()
+                        openNativeSipSettingsDialog()
+                    }
                 }
-                .setNegativeButton("বন্ধ", null)
-                .show()
+            }
+
+            bottomRow.addView(btnSettings)
+            bottomRow.addView(btnCall)
+            bottomRow.addView(btnReconnect)
+            root.addView(bottomRow)
+
+            dialog.setOnDismissListener { liveDialerStatusTv = null }
+            dialog.setContentView(ScrollView(this).apply { addView(root) })
+            dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT)
+            dialog.show()
         }
     }
 
     private fun openNativeSipSettingsDialog() {
         runOnUiThread {
+            val d = resources.displayMetrics.density
+            fun dp(v: Int) = (v * d).toInt()
             val cfg = sipManager.getSavedConfig()
-            val pad = (16 * resources.displayMetrics.density).toInt()
-            val container = LinearLayout(this).apply {
+
+            val dialog = Dialog(this)
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+            dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+            val root = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(pad, pad / 2, pad, pad / 2)
+                setBackgroundResource(R.drawable.bg_dialog_sheet)
+                setPadding(dp(20), dp(18), dp(20), dp(20))
             }
+
+            // Header
+            val topRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val titleTv = TextView(this).apply {
+                text = "SIP অ্যাকাউন্ট সেটিংস"
+                textSize = 17f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(0xFF0F172A.toInt())
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val btnClose = TextView(this).apply {
+                text = "✕"
+                textSize = 15f
+                gravity = Gravity.CENTER
+                setTextColor(0xFF64748B.toInt())
+                setBackgroundResource(R.drawable.bg_dial_key)
+                layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+                setOnClickListener { dialog.dismiss() }
+            }
+            topRow.addView(titleTv)
+            topRow.addView(btnClose)
+            root.addView(topRow)
 
             val statusTv = TextView(this).apply {
                 text = "বর্তমান অবস্থা: ${sipManager.currentRegStatus}"
-                textSize = 13f
-                setPadding(0, 0, 0, 12)
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                setBackgroundResource(if (sipManager.isRegistered) R.drawable.bg_pill_status_ok else R.drawable.bg_pill_status_err)
+                setTextColor(if (sipManager.isRegistered) 0xFF166534.toInt() else 0xFF991B1B.toInt())
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(10)
+                    bottomMargin = dp(12)
+                }
             }
-            container.addView(statusTv)
+            root.addView(statusTv)
 
-            fun addField(hint: String, value: String, isPass: Boolean = false): EditText {
+            fun addModernField(label: String, hint: String, value: String, isPass: Boolean = false): EditText {
+                val lbl = TextView(this).apply {
+                    text = label
+                    textSize = 12f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(0xFF475569.toInt())
+                    setPadding(dp(4), dp(4), 0, dp(4))
+                }
                 val et = EditText(this).apply {
                     this.hint = hint
                     setText(value)
+                    setTextColor(0xFF0F172A.toInt())
+                    setHintTextColor(0xFF94A3B8.toInt())
+                    textSize = 14f
+                    setBackgroundResource(R.drawable.bg_input_modern)
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    isSingleLine = true
                     if (isPass) inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = dp(6)
+                    }
                 }
-                container.addView(et)
+                root.addView(lbl)
+                root.addView(et)
                 return et
             }
 
-            val etUser = addField("SIP ইউজারনেম / এক্সটেনশন (যেমন: 1001)", cfg["user"] ?: "")
-            val etPass = addField("SIP পাসওয়ার্ড", cfg["pass"] ?: "", true)
-            val etDomain = addField("SIP সার্ভার / ডোমেইন (যেমন: sip.provider.com)", cfg["domain"] ?: "")
-            val etPort = addField("পোর্ট (ঐচ্ছিক, যেমন: 5060 বা 5061)", cfg["port"] ?: "")
-            val etProxy = addField("Outbound Proxy (ঐচ্ছিক)", cfg["proxy"] ?: "")
+            val etUser = addModernField("SIP ইউজারনেম / এক্সটেনশন *", "যেমন: 1001 বা 88096...", cfg["user"] ?: "")
+            val etPass = addModernField("SIP পাসওয়ার্ড *", "পাসওয়ার্ড দিন", cfg["pass"] ?: "", true)
+            val etDomain = addModernField("SIP সার্ভার / ডোমেইন *", "যেমন: sip.provider.com", cfg["domain"] ?: "")
+            val etPort = addModernField("পোর্ট (ঐচ্ছিক)", "যেমন: 5060 বা 5061", cfg["port"] ?: "")
+            val etProxy = addModernField("Outbound Proxy (ঐচ্ছিক)", "না থাকলে খালি রাখুন", cfg["proxy"] ?: "")
 
             val protoLbl = TextView(this).apply {
-                text = "প্রোটোকল নির্বাচন করুন (UDP / TCP / TLS):"
+                text = "প্রোটোকল (Transport) *"
                 textSize = 12f
-                setPadding(0, 8, 0, 4)
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(0xFF475569.toInt())
+                setPadding(dp(4), dp(6), 0, dp(4))
             }
-            container.addView(protoLbl)
+            root.addView(protoLbl)
 
             val protocols = arrayOf("UDP", "TCP", "TLS")
             val spinner = Spinner(this).apply {
                 adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, protocols)
+                setBackgroundResource(R.drawable.bg_input_modern)
+                setPadding(dp(8), dp(4), dp(8), dp(4))
                 val idx = protocols.indexOf((cfg["transport"] ?: "UDP").uppercase())
                 if (idx >= 0) setSelection(idx)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply {
+                    bottomMargin = dp(14)
+                }
             }
-            container.addView(spinner)
+            root.addView(spinner)
 
-            AlertDialog.Builder(this)
-                .setTitle("বিল্ট-ইন SIP অ্যাকাউন্ট (UDP/TCP/TLS)")
-                .setView(ScrollView(this).apply { addView(container) })
-                .setPositiveButton("কানেক্ট ও সেভ") { _, _ ->
+            // Save & Clear Buttons
+            val btnRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            val btnSave = Button(this).apply {
+                text = "কানেক্ট ও সেভ করুন"
+                textSize = 14f
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                setTypeface(null, Typeface.BOLD)
+                setBackgroundResource(R.drawable.bg_btn_primary_pill)
+                layoutParams = LinearLayout.LayoutParams(0, dp(46), 1.6f).apply { marginEnd = dp(8) }
+                setOnClickListener {
                     val u = etUser.text.toString().trim()
                     val p = etPass.text.toString()
-                    val d = etDomain.text.toString().trim()
+                    val dom = etDomain.text.toString().trim()
                     val port = etPort.text.toString().trim()
                     val prx = etProxy.text.toString().trim()
                     val tr = spinner.selectedItem.toString()
-                    if (u.isEmpty() || d.isEmpty()) {
-                        Toast.makeText(this, "ইউজারনেম এবং ডোমেইন অবশ্যই দিতে হবে", Toast.LENGTH_SHORT).show()
+                    if (u.isEmpty() || dom.isEmpty()) {
+                        Toast.makeText(this@MainActivity, "ইউজারনেম এবং ডোমেইন অবশ্যই দিতে হবে", Toast.LENGTH_SHORT).show()
                     } else {
-                        sipManager.saveAndRegister(u, p, d, port, tr, prx)
-                        Toast.makeText(this, "SIP ($tr) কানেক্ট করা হচ্ছে...", Toast.LENGTH_SHORT).show()
+                        sipManager.saveAndRegister(u, p, dom, port, tr, prx)
+                        Toast.makeText(this@MainActivity, "SIP ($tr) কানেক্ট করা হচ্ছে...", Toast.LENGTH_SHORT).show()
+                        dialog.dismiss()
+                        openNativeSipHubDialog()
                     }
                 }
-                .setNeutralButton("মুছুন") { _, _ ->
+            }
+            val btnClear = Button(this).apply {
+                text = "মুছুন"
+                textSize = 13f
+                isAllCaps = false
+                setTextColor(0xFFDC2626.toInt())
+                setTypeface(null, Typeface.BOLD)
+                setBackgroundResource(R.drawable.bg_pill_status_err)
+                layoutParams = LinearLayout.LayoutParams(0, dp(46), 0.7f)
+                setOnClickListener {
                     sipManager.clearAccount()
-                    Toast.makeText(this, "SIP অ্যাকাউন্ট মুছে ফেলা হয়েছে", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "SIP অ্যাকাউন্ট মুছে ফেলা হয়েছে", Toast.LENGTH_SHORT).show()
+                    dialog.dismiss()
                 }
-                .setNegativeButton("বাতিল", null)
-                .show()
+            }
+            btnRow.addView(btnSave)
+            btnRow.addView(btnClear)
+            root.addView(btnRow)
+
+            dialog.setContentView(ScrollView(this).apply { addView(root) })
+            dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT)
+            dialog.show()
         }
     }
 

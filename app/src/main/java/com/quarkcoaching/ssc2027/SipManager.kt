@@ -44,12 +44,12 @@ class SipManager(
             when (state) {
                 RegistrationState.Ok -> {
                     isRegistered = true
-                    currentRegStatus = "রেজিস্টার্ড (অনলাইন)"
+                    currentRegStatus = "অনলাইন (রেজিস্টার্ড)"
                     onRegChanged("ok", true, currentRegStatus)
                 }
                 RegistrationState.Progress -> {
                     isRegistered = false
-                    currentRegStatus = "সংযুক্ত হচ্ছে..."
+                    currentRegStatus = "কানেক্ট হচ্ছে..."
                     onRegChanged("progress", false, currentRegStatus)
                 }
                 RegistrationState.Failed -> {
@@ -103,13 +103,16 @@ class SipManager(
             factory.setDebugMode(false, "QuarkSIP")
             val c = factory.createCore(null, null, context)
 
-            // Fix io error on mobile/BD networks: disable IPv6 and allow custom TLS certs
+            // Critical NAT & mobile network fixes for BD ISPs / mobile data
             c.isIpv6Enabled = false
+            c.isAutoIterateEnabled = true
+            c.isNetworkReachable = true
             c.config.setBool("sip", "verify_server_certs", false)
             c.config.setBool("sip", "verify_server_cn", false)
-            c.config.setInt("sip", "keepalive_period", 30000)
+            c.config.setBool("sip", "rport", true)
+            c.config.setInt("sip", "keepalive_period", 25000)
 
-            // Enable UDP, TCP, and TLS simultaneously on random local ports
+            // Bind UDP, TCP, and TLS on random local ports before start
             val transports = c.transports
             transports.udpPort = -1
             transports.tcpPort = -1
@@ -168,7 +171,7 @@ class SipManager(
         core?.clearAllAuthInfo()
         core?.clearAccounts()
         isRegistered = false
-        currentRegStatus = "অ্যাকাউন্ট মুছে ফেলা হয়েছে"
+        currentRegStatus = "সংযুক্ত নয়"
         onRegChanged("none", false, currentRegStatus)
     }
 
@@ -188,7 +191,6 @@ class SipManager(
 
         if (username.isEmpty() || rawDomain.isEmpty()) return
 
-        // Separate host and port if user typed host:port in the domain field
         val pureDomain = if (rawDomain.contains(":")) rawDomain.substringBefore(":") else rawDomain
         val effectivePort = when {
             rawPort.isNotEmpty() -> rawPort
@@ -197,6 +199,7 @@ class SipManager(
         }
 
         try {
+            c.isNetworkReachable = true
             c.clearAllAuthInfo()
             c.clearAccounts()
 
@@ -207,7 +210,7 @@ class SipManager(
                 else -> TransportType.Udp
             }
 
-            // Use null domain in AuthInfo so any SIP realm/registrar matches cleanly
+            // Null realm & domain allows matching any SIP server realm cleanly
             val authInfo = factory.createAuthInfo(username, null, password, null, null, null, null)
             val accountParams = c.createAccountParams()
 
@@ -218,6 +221,7 @@ class SipManager(
             val serverAddress = factory.createAddress("sip:$serverHost")
             serverAddress?.transport = transportType
             accountParams.serverAddress = serverAddress
+            accountParams.expires = 300
 
             if (proxy.isNotEmpty()) {
                 val proxyClean = proxy.replace("sip:", "", ignoreCase = true).trim()
@@ -227,6 +231,8 @@ class SipManager(
                     accountParams.setRoutesAddresses(arrayOf(proxyAddr))
                     accountParams.isOutboundProxyEnabled = true
                 }
+            } else {
+                accountParams.isOutboundProxyEnabled = false
             }
 
             accountParams.isRegisterEnabled = true
